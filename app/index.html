@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>กระจกอนุภาค · Particle Mirror</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<div id="app">
+  <div id="bgLayer"></div>
+  <video id="cam" playsinline autoplay muted></video>
+  <canvas id="output"></canvas>
+
+  <div class="brand">Particle <span>Mirror</span></div>
+  <div class="status-pill"><div class="status-dot" id="statusDot"></div><span id="statusText">รอเริ่มกล้อง</span></div>
+
+  <div id="overlay">
+    <h1>กระจก<em>อนุภาค</em></h1>
+    <p>ยืนตรงหน้ากล้อง ระบบจะตรวจจับรูปร่างของคุณด้วย Computer Vision แบบเรียลไทม์ แล้วแปลงร่างของคุณให้กลายเป็นอนุภาคเรืองแสง — เลือกได้ทั้งโหมดดวงดาวและโหมดใต้ทะเล ประมวลผลทั้งหมดในเบราว์เซอร์ของคุณ ไม่มีการอัปโหลดวิดีโอไปที่ใด</p>
+    <button id="startBtn">เปิดกล้อง</button>
+    <div id="errBox"></div>
+    <div class="note">ต้องเปิดผ่าน HTTPS หรือ localhost และอนุญาตการเข้าถึงกล้องเมื่อเบราว์เซอร์ถาม หากเปิดไฟล์ตรงๆ (file://) กล้องอาจถูกบล็อกโดยเบราว์เซอร์ — ให้รันผ่าน local server เช่น <code>python3 -m http.server</code> แล้วเปิด http://localhost:8000</div>
+  </div>
+
+  <div id="toggleTab">⚙</div>
+  <div id="panel" class="hidden">
+    <h3>การตั้งค่า</h3>
+    <div class="row">
+      <label>โหมด</label>
+      <select id="mode"></select>
+    </div>
+    <div class="row">
+      <label>ความหนาแน่นอนุภาค <b id="densityVal">70%</b></label>
+      <input type="range" id="density" min="10" max="100" value="70">
+    </div>
+    <div class="row">
+      <label>ความยาวเงา (trail) <b id="trailVal">70%</b></label>
+      <input type="range" id="trail" min="0" max="95" value="70">
+    </div>
+    <div class="row">
+      <label>ขนาดอนุภาค <b id="sizeVal">100%</b></label>
+      <input type="range" id="psize" min="40" max="200" value="100">
+    </div>
+    <div class="toggle-row">
+      <span>กลับด้านซ้าย-ขวา (mirror)</span>
+      <label class="switch"><input type="checkbox" id="mirror" checked><span class="slider-toggle"></span></label>
+    </div>
+    <div class="btn-row">
+      <button id="snapBtn">📸 บันทึกภาพ</button>
+      <button id="stopBtn">⏸ ปิดกล้อง</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1/selfie_segmentation.js" crossorigin="anonymous"></script>
+<script src="js/core.js"></script>
+<script src="js/themes/stellar.js"></script>
+<script src="js/themes/ocean.js"></script>
+<script src="js/main.js"></script>
+</body>
+</html>

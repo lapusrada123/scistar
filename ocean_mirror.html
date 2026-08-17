@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>กระจกทะเล · Ocean Mirror</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-void:#03141d;
+    --bg-deep-1:#0b3b4c;
+    --bg-deep-2:#072b3f;
+    --accent-glow:#baf3ff;
+    --accent-cool:#4fd8c4;
+    --panel-bg:rgba(6,20,28,0.72);
+    --panel-border:rgba(186,243,255,0.18);
+    --text-primary:#eafeff;
+    --text-muted:#84b3bd;
+    --danger:#ff8b8b;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; width:100%; height:100%;
+    background:var(--bg-void);
+    overflow:hidden;
+    font-family:'Inter',sans-serif;
+    color:var(--text-primary);
+  }
+  #app{position:fixed; inset:0;}
+  canvas#output{position:absolute; inset:0; width:100%; height:100%; display:block;}
+  video#cam{display:none;}
+
+  .brand{
+    position:absolute; top:20px; left:24px;
+    font-family:'Space Grotesk',sans-serif;
+    font-weight:700; font-size:15px; letter-spacing:0.14em;
+    text-transform:uppercase;
+    color:var(--text-primary);
+    text-shadow:0 0 14px rgba(186,243,255,0.5);
+    pointer-events:none;
+    z-index:5;
+  }
+  .brand span{color:var(--accent-glow);}
+
+  .status-pill{
+    position:absolute; top:20px; right:24px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px; color:var(--text-muted);
+    background:var(--panel-bg);
+    border:1px solid var(--panel-border);
+    padding:6px 12px; border-radius:20px;
+    z-index:5; backdrop-filter:blur(6px);
+    display:flex; align-items:center; gap:8px;
+  }
+  .status-dot{width:7px; height:7px; border-radius:50%; background:var(--danger); box-shadow:0 0 8px currentColor;}
+  .status-dot.live{background:#8fffb0; color:#8fffb0;}
+
+  /* Start overlay */
+  #overlay{
+    position:absolute; inset:0; z-index:20;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:32px;
+    background:
+      radial-gradient(ellipse at 50% 20%, var(--bg-deep-1) 0%, transparent 60%),
+      radial-gradient(ellipse at 50% 85%, var(--bg-deep-2) 0%, transparent 55%),
+      var(--bg-void);
+  }
+  #overlay h1{
+    font-family:'Space Grotesk',sans-serif;
+    font-weight:700; font-size:clamp(28px,5vw,46px);
+    margin:0 0 12px; letter-spacing:0.01em;
+  }
+  #overlay h1 em{font-style:normal; color:var(--accent-glow); text-shadow:0 0 24px rgba(186,243,255,0.55);}
+  #overlay p{
+    max-width:440px; color:var(--text-muted); font-size:15px; line-height:1.7; margin:0 0 28px;
+  }
+  #startBtn{
+    font-family:'Space Grotesk',sans-serif; font-weight:500; font-size:15px;
+    color:var(--bg-void); background:linear-gradient(135deg,var(--accent-glow),#5fd7ff);
+    border:none; padding:14px 34px; border-radius:999px; cursor:pointer;
+    box-shadow:0 0 30px rgba(186,243,255,0.35);
+    transition:transform .15s ease, box-shadow .15s ease;
+  }
+  #startBtn:hover{transform:translateY(-2px); box-shadow:0 4px 40px rgba(186,243,255,0.5);}
+  #startBtn:disabled{opacity:0.5; cursor:progress; transform:none;}
+  #overlay .note{
+    margin-top:22px; font-size:12px; color:#5c8a94; max-width:420px; line-height:1.6;
+  }
+  #errBox{
+    margin-top:18px; font-size:13px; color:var(--danger);
+    background:rgba(255,139,139,0.08); border:1px solid rgba(255,139,139,0.25);
+    padding:10px 16px; border-radius:10px; max-width:440px; display:none; line-height:1.6;
+  }
+
+  /* Control panel */
+  #panel{
+    position:absolute; left:24px; bottom:24px; z-index:10;
+    background:var(--panel-bg); border:1px solid var(--panel-border);
+    border-radius:16px; padding:16px 18px; width:250px;
+    backdrop-filter:blur(10px);
+    font-size:12px; color:var(--text-muted);
+    transform:translateY(0); transition:transform .25s ease, opacity .25s ease;
+  }
+  #panel.hidden{transform:translateY(140%); opacity:0; pointer-events:none;}
+  #panel h3{
+    margin:0 0 12px; font-family:'Space Grotesk',sans-serif; font-size:12px;
+    letter-spacing:0.1em; text-transform:uppercase; color:var(--text-primary);
+  }
+  .row{margin-bottom:12px;}
+  .row label{display:flex; justify-content:space-between; margin-bottom:6px; color:var(--text-muted);}
+  .row label b{color:var(--text-primary); font-weight:500;}
+  input[type=range]{
+    width:100%; accent-color:var(--accent-glow); cursor:pointer;
+  }
+  select{
+    width:100%; background:rgba(255,255,255,0.05); color:var(--text-primary);
+    border:1px solid var(--panel-border); border-radius:8px; padding:6px 8px; font-size:12px;
+    font-family:'Inter',sans-serif; cursor:pointer;
+  }
+  .toggle-row{display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;}
+  .switch{position:relative; width:36px; height:20px;}
+  .switch input{opacity:0; width:0; height:0;}
+  .slider-toggle{
+    position:absolute; inset:0; background:rgba(255,255,255,0.15); border-radius:20px; cursor:pointer; transition:.2s;
+  }
+  .slider-toggle:before{
+    content:""; position:absolute; width:14px; height:14px; left:3px; top:3px;
+    background:white; border-radius:50%; transition:.2s;
+  }
+  .switch input:checked + .slider-toggle{background:var(--accent-glow);}
+  .switch input:checked + .slider-toggle:before{transform:translateX(16px);}
+  .btn-row{display:flex; gap:8px; margin-top:14px;}
+  .btn-row button{
+    flex:1; background:rgba(255,255,255,0.06); border:1px solid var(--panel-border);
+    color:var(--text-primary); padding:9px; border-radius:9px; font-size:12px; cursor:pointer;
+    font-family:'Inter',sans-serif; transition:background .15s;
+  }
+  .btn-row button:hover{background:rgba(255,255,255,0.12);}
+
+  #toggleTab{
+    position:absolute; left:24px; bottom:24px; z-index:9;
+    background:var(--panel-bg); border:1px solid var(--panel-border); color:var(--text-primary);
+    width:38px; height:38px; border-radius:50%; cursor:pointer; font-size:16px;
+    display:none; align-items:center; justify-content:center; backdrop-filter:blur(6px);
+  }
+  #toggleTab.show{display:flex;}
+
+  @media (max-width:560px){
+    #panel{width:calc(100vw - 48px);}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <video id="cam" playsinline autoplay muted></video>
+  <canvas id="output"></canvas>
+
+  <div class="brand">Ocean <span>Mirror</span></div>
+  <div class="status-pill"><div class="status-dot" id="statusDot"></div><span id="statusText">รอเริ่มกล้อง</span></div>
+
+  <div id="overlay">
+    <h1>กระจก<em>ทะเล</em></h1>
+    <p>ยืนตรงหน้ากล้อง ระบบจะตรวจจับรูปร่างของคุณด้วย Computer Vision แบบเรียลไทม์ แล้วแปลงร่างของคุณให้กลายเป็นฟองทะเลกลางท้องทะเลอันสวยงาม — ประมวลผลทั้งหมดในเบราว์เซอร์ของคุณ ไม่มีการอัปโหลดวิดีโอไปที่ใด</p>
+    <button id="startBtn">เปิดกล้อง</button>
+    <div id="errBox"></div>
+    <div class="note">ต้องเปิดผ่าน HTTPS หรือ localhost และอนุญาตการเข้าถึงกล้องเมื่อเบราว์เซอร์ถาม หากเปิดไฟล์ตรงๆ (file://) กล้องอาจถูกบล็อกโดยเบราว์เซอร์ — ให้รันผ่าน local server เช่น <code>python3 -m http.server</code> แล้วเปิด http://localhost:8000</div>
+  </div>
+
+  <div id="toggleTab">⚙</div>
+  <div id="panel" class="hidden">
+    <h3>การตั้งค่า</h3>
+    <div class="row">
+      <label>ความหนาแน่นฟอง <b id="densityVal">55%</b></label>
+      <input type="range" id="density" min="10" max="100" value="55">
+    </div>
+    <div class="row">
+      <label>ความยาวเงาน้ำ (trail) <b id="trailVal">70%</b></label>
+      <input type="range" id="trail" min="0" max="95" value="70">
+    </div>
+    <div class="row">
+      <label>ขนาดฟอง <b id="sizeVal">100%</b></label>
+      <input type="range" id="psize" min="40" max="200" value="100">
+    </div>
+    <div class="row">
+      <label>โทนสี</label>
+      <select id="palette">
+        <option value="foam">ฟองขาว (คลาสสิก)</option>
+        <option value="aqua">ฟ้าอมเขียว</option>
+        <option value="bio">เรืองแสงใต้สมุทร</option>
+        <option value="coral">ปะการังทอง</option>
+      </select>
+    </div>
+    <div class="toggle-row">
+      <span>กลับด้านซ้าย-ขวา (mirror)</span>
+      <label class="switch"><input type="checkbox" id="mirror" checked><span class="slider-toggle"></span></label>
+    </div>
+    <div class="btn-row">
+      <button id="snapBtn">📸 บันทึกภาพ</button>
+      <button id="stopBtn">⏸ ปิดกล้อง</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1/selfie_segmentation.js" crossorigin="anonymous"></script>
+<script>
+(function(){
+  "use strict";
+
+  // ---------- DOM ----------
+  const video = document.getElementById('cam');
+  const canvas = document.getElementById('output');
+  const ctx = canvas.getContext('2d', { alpha:false });
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('startBtn');
+  const errBox = document.getElementById('errBox');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const panel = document.getElementById('panel');
+  const toggleTab = document.getElementById('toggleTab');
+  const stopBtn = document.getElementById('stopBtn');
+  const snapBtn = document.getElementById('snapBtn');
+
+  // ---------- Config ----------
+  const CONFIG = {
+    maxParticles: 2200,
+    density: 0.55,
+    trail: 0.70,
+    sizeMult: 1.0,
+    mirror: true,
+    palette: 'foam',
+    maskW: 96,   // low-res sampling grid for segmentation mask
+    maskH: 170,
+  };
+
+  const PALETTES = {
+    foam:  [ [255,255,255], [214,247,255], [173,232,255] ],
+    aqua:  [ [128,255,234], [94,224,255],  [186,255,246] ],
+    bio:   [ [92,255,196],  [64,196,255],  [188,255,214] ],
+    coral: [ [255,181,164], [255,214,153], [255,246,214] ],
+  };
+
+  // ---------- Canvas sizing ----------
+  let W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function resize(){
+    W = window.innerWidth;
+    H = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    buildRays();
+    buildCaustics();
+    buildAmbientBubbles();
+    buildSeaweed();
+  }
+  window.addEventListener('resize', resize);
+
+  // ---------- Bubble sprite (glow + rim highlight, used for foam particles) ----------
+  function makeBubbleSprite(rgb){
+    const s = 64, cx = s/2, cy = s/2, r = s/2;
+    const c = document.createElement('canvas');
+    c.width = c.height = s;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(cx,cy,0, cx,cy,r);
+    grad.addColorStop(0,    `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.9)`);
+    grad.addColorStop(0.55, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.45)`);
+    grad.addColorStop(0.85, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.12)`);
+    grad.addColorStop(1,    `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+    g.fillStyle = grad;
+    g.beginPath(); g.arc(cx,cy,r,0,Math.PI*2); g.fill();
+    g.strokeStyle = 'rgba(255,255,255,0.45)';
+    g.lineWidth = s*0.035;
+    g.beginPath(); g.arc(cx,cy,r*0.78,0,Math.PI*2); g.stroke();
+    g.fillStyle = 'rgba(255,255,255,0.8)';
+    g.beginPath(); g.ellipse(cx-r*0.28, cy-r*0.30, r*0.14, r*0.09, -0.5, 0, Math.PI*2); g.fill();
+    return c;
+  }
+  // simple soft glow sprite, used for caustics / ambient bubbles (cheaper, no rim)
+  function makeGlowSprite(rgb){
+    const s = 64;
+    const c = document.createElement('canvas');
+    c.width = c.height = s;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(s/2,s/2,0, s/2,s/2,s/2);
+    grad.addColorStop(0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},1)`);
+    grad.addColorStop(0.4, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.45)`);
+    grad.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+    g.fillStyle = grad;
+    g.fillRect(0,0,s,s);
+    return c;
+  }
+  let sprites = [];
+  function rebuildSprites(){
+    sprites = PALETTES[CONFIG.palette].map(makeBubbleSprite);
+  }
+  const causticSprite = makeGlowSprite([190,245,255]);
+  const ambientBubbleSprite = makeGlowSprite([200,240,255]);
+
+  // ---------- Light rays (god rays from surface) ----------
+  let rays = [];
+  function buildRays(){
+    rays = [];
+    const n = 4;
+    for(let i=0;i<n;i++){
+      rays.push({
+        xFrac: 0.12 + (0.76 * i/(n-1)) + (Math.random()-0.5)*0.06,
+        widthFrac: 0.09 + Math.random()*0.07,
+        phase: Math.random()*Math.PI*2,
+        speed: 0.6 + Math.random()*0.8,
+      });
+    }
+  }
+  function drawRays(t){
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for(const r of rays){
+      const sway = Math.sin(t*0.00025*r.speed + r.phase) * 40;
+      const topX = W*r.xFrac + sway;
+      const topW = W*r.widthFrac;
+      const bottomX = topX + sway*1.6;
+      const bottomW = topW*2.4;
+      const grad = ctx.createLinearGradient(0,0,0,H*0.9);
+      grad.addColorStop(0, 'rgba(200,245,255,0.11)');
+      grad.addColorStop(0.5, 'rgba(140,220,255,0.045)');
+      grad.addColorStop(1, 'rgba(140,220,255,0)');
+      ctx.fillStyle = grad;
+      ctx.beginPath();
+      ctx.moveTo(topX - topW/2, 0);
+      ctx.lineTo(topX + topW/2, 0);
+      ctx.lineTo(bottomX + bottomW/2, H*0.9);
+      ctx.lineTo(bottomX - bottomW/2, H*0.9);
+      ctx.closePath();
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ---------- Caustic shimmer ----------
+  let caustics = [];
+  function buildCaustics(){
+    caustics = [];
+    const n = 6;
+    for(let i=0;i<n;i++){
+      caustics.push({
+        baseX: Math.random()*W,
+        baseY: Math.random()*H*0.55,
+        ampX: 60 + Math.random()*80,
+        ampY: 24 + Math.random()*30,
+        speedX: 0.0003 + Math.random()*0.0004,
+        speedY: 0.0004 + Math.random()*0.0005,
+        phaseX: Math.random()*Math.PI*2,
+        phaseY: Math.random()*Math.PI*2,
+        size: 140 + Math.random()*160,
+      });
+    }
+  }
+  function drawCaustics(t){
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for(const c of caustics){
+      const x = c.baseX + Math.sin(t*c.speedX*1000 + c.phaseX) * c.ampX;
+      const y = c.baseY + Math.cos(t*c.speedY*1000 + c.phaseY) * c.ampY;
+      ctx.globalAlpha = 0.13 + 0.06*Math.sin(t*0.0007 + c.phaseX);
+      ctx.drawImage(causticSprite, x - c.size/2, y - c.size/2, c.size, c.size);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  // ---------- Ambient rising bubbles ----------
+  let ambientBubbles = [];
+  function buildAmbientBubbles(){
+    const count = Math.floor((W*H)/16000);
+    ambientBubbles = new Array(count).fill(0).map(()=>({
+      x: Math.random()*W,
+      y: Math.random()*H,
+      r: Math.random()*2.2 + 0.8,
+      speed: 0.25 + Math.random()*0.55,
+      wobbleAmp: 6 + Math.random()*14,
+      wobblePhase: Math.random()*Math.PI*2,
+      alpha: 0.25 + Math.random()*0.4,
+    }));
+  }
+  function stepAmbientBubbles(t){
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for(const b of ambientBubbles){
+      b.y -= b.speed;
+      if(b.y < -10){ b.y = H + 10; b.x = Math.random()*W; }
+      const x = b.x + Math.sin(t*0.0012 + b.wobblePhase) * b.wobbleAmp;
+      ctx.globalAlpha = b.alpha;
+      const r = b.r * 5.5;
+      ctx.drawImage(ambientBubbleSprite, x-r, b.y-r, r*2, r*2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  // ---------- Seaweed ----------
+  let seaweed = [];
+  function buildSeaweed(){
+    const count = Math.max(5, Math.floor(W/140));
+    seaweed = new Array(count).fill(0).map((_,i)=>({
+      x: (i+0.5) * (W/count) + (Math.random()-0.5)*40,
+      height: 70 + Math.random()*110,
+      width: 14 + Math.random()*10,
+      phase: Math.random()*Math.PI*2,
+      speed: 0.5 + Math.random()*0.5,
+      hue: Math.random()<0.5 ? 'rgba(10,70,58,0.55)' : 'rgba(8,55,60,0.5)',
+    }));
+  }
+  function drawSeaweed(t){
+    ctx.save();
+    ctx.globalCompositeOperation = 'source-over';
+    for(const w of seaweed){
+      const sway = Math.sin(t*0.0009*w.speed + w.phase) * (w.width*1.1);
+      ctx.beginPath();
+      ctx.moveTo(w.x - w.width*0.3, H+4);
+      ctx.quadraticCurveTo(w.x + sway, H - w.height*0.55, w.x + sway*1.4, H - w.height);
+      ctx.quadraticCurveTo(w.x + sway*0.6, H - w.height*0.5, w.x + w.width*0.3, H+4);
+      ctx.closePath();
+      ctx.fillStyle = w.hue;
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
+  // ---------- Foam particles (person silhouette) ----------
+  class Particle{
+    constructor(){ this.active=false; this.alpha=0; this.x=0; this.y=0; this.tx=0; this.ty=0; this.size=1; this.spriteIdx=0; this.jitterPhase=Math.random()*Math.PI*2; }
+  }
+  const pool = new Array(CONFIG.maxParticles).fill(0).map(()=>new Particle());
+
+  // ---------- Escape bubbles (drift up off the silhouette) ----------
+  const escapePool = new Array(36).fill(0).map(()=>({active:false,x:0,y:0,vy:0,r:0,alpha:0,wobblePhase:0}));
+  function trySpawnEscapeBubble(px,py){
+    for(const e of escapePool){
+      if(!e.active){
+        e.active = true; e.x = px; e.y = py;
+        e.vy = 0.4 + Math.random()*0.6;
+        e.r = 1.5 + Math.random()*2.5;
+        e.alpha = 0.5 + Math.random()*0.3;
+        e.wobblePhase = Math.random()*Math.PI*2;
+        return;
+      }
+    }
+  }
+  function stepEscapeBubbles(t){
+    ctx.save();
+    ctx.globalCompositeOperation = 'lighter';
+    for(const e of escapePool){
+      if(!e.active) continue;
+      e.y -= e.vy;
+      e.alpha -= 0.004;
+      if(e.alpha <= 0){ e.active = false; continue; }
+      const x = e.x + Math.sin(t*0.003 + e.wobblePhase) * 8;
+      ctx.globalAlpha = e.alpha;
+      const r = e.r * 5;
+      ctx.drawImage(ambientBubbleSprite, x-r, e.y-r, r*2, r*2);
+    }
+    ctx.globalAlpha = 1;
+    ctx.restore();
+  }
+
+  let maskPoints = [];       // latest sampled points from segmentation, in canvas coords
+  let maskCanvas = document.createElement('canvas');
+  maskCanvas.width = CONFIG.maskW; maskCanvas.height = CONFIG.maskH;
+  let maskCtx = maskCanvas.getContext('2d', { willReadFrequently:true });
+
+  function updateParticleTargets(){
+    let src = maskPoints;
+    if(src.length > pool.length){
+      const stride = src.length / pool.length;
+      const sampled = new Array(pool.length);
+      for(let i=0;i<pool.length;i++) sampled[i] = src[Math.floor(i*stride)];
+      src = sampled;
+    }
+    for(let i=0;i<pool.length;i++){
+      const p = pool[i];
+      if(i < src.length){
+        const pt = src[i];
+        p.tx = pt.x; p.ty = pt.y;
+        if(!p.active){
+          p.x = pt.x + (Math.random()-0.5)*40;
+          p.y = pt.y + (Math.random()-0.5)*40;
+          p.spriteIdx = Math.floor(Math.random()*sprites.length);
+          p.size = (Math.random()*1.6 + 0.9) * CONFIG.sizeMult;
+        }
+        p.active = true;
+      } else {
+        p.active = false;
+      }
+    }
+  }
+
+  function stepParticles(t){
+    ctx.globalCompositeOperation = 'lighter';
+    for(const p of pool){
+      if(p.active){
+        p.alpha += (1 - p.alpha) * 0.16;
+        const jx = Math.sin(t*0.0022 + p.jitterPhase) * 4.5;
+        const jy = Math.cos(t*0.0018 + p.jitterPhase*1.3) * 3.5 - 0.6; // slight buoyant drift upward
+        p.x += (p.tx + jx - p.x) * 0.20;
+        p.y += (p.ty + jy - p.y) * 0.20;
+        if(Math.random() < 0.0009) trySpawnEscapeBubble(p.x, p.y);
+      } else {
+        p.alpha += (0 - p.alpha) * 0.15;
+      }
+      if(p.alpha < 0.01) continue;
+      const flicker = 0.72 + 0.28*Math.sin(t*0.008 + p.jitterPhase*2);
+      ctx.globalAlpha = Math.min(1, p.alpha) * flicker;
+      const r = 6 * p.size;
+      ctx.drawImage(sprites[p.spriteIdx], p.x-r, p.y-r, r*2, r*2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- Segmentation ----------
+  let lastVideoW = 0, lastVideoH = 0;
+
+  const selfieSegmentation = new SelfieSegmentation({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1/${file}`
+  });
+  selfieSegmentation.setOptions({ modelSelection: 1, selfieMode: false });
+  selfieSegmentation.onResults(onSegResults);
+
+  function onSegResults(results){
+    lastVideoW = results.image.width;
+    lastVideoH = results.image.height;
+
+    maskCtx.save();
+    maskCtx.clearRect(0,0,CONFIG.maskW, CONFIG.maskH);
+    maskCtx.drawImage(results.segmentationMask, 0, 0, CONFIG.maskW, CONFIG.maskH);
+    maskCtx.restore();
+
+    let data;
+    try{
+      data = maskCtx.getImageData(0,0,CONFIG.maskW, CONFIG.maskH).data;
+    } catch(e){ return; }
+
+    const scale = Math.max(W / lastVideoW, H / lastVideoH);
+    const drawW = lastVideoW * scale, drawH = lastVideoH * scale;
+    const offX = (W - drawW) / 2, offY = (H - drawH) / 2;
+
+    const threshold = 90;
+    const targetCount = Math.floor(CONFIG.maxParticles * CONFIG.density);
+    const candidates = [];
+    for(let my=0; my<CONFIG.maskH; my++){
+      for(let mx=0; mx<CONFIG.maskW; mx++){
+        const idx = (my*CONFIG.maskW + mx)*4;
+        if(data[idx] > threshold){
+          const vx = (mx/CONFIG.maskW) * lastVideoW;
+          const vy = (my/CONFIG.maskH) * lastVideoH;
+          let cx = vx*scale + offX;
+          let cy = vy*scale + offY;
+          if(CONFIG.mirror) cx = W - cx;
+          candidates.push({x:cx, y:cy});
+        }
+      }
+    }
+    if(candidates.length > targetCount && targetCount > 0){
+      const stride = candidates.length / targetCount;
+      const out = new Array(targetCount);
+      for(let i=0;i<targetCount;i++) out[i] = candidates[Math.floor(i*stride)];
+      maskPoints = out;
+    } else {
+      maskPoints = candidates;
+    }
+    updateParticleTargets();
+  }
+
+  let sending = false;
+  async function segLoop(){
+    if(streamActive && video.readyState >= 2 && !sending){
+      sending = true;
+      try{ await selfieSegmentation.send({image: video}); }catch(e){ /* ignore transient */ }
+      sending = false;
+    }
+    if(streamActive) requestAnimationFrame(segLoop);
+  }
+
+  // ---------- Main render loop ----------
+  function render(t){
+    ctx.globalCompositeOperation = 'source-over';
+    const fade = 1 - (0.55 + CONFIG.trail*0.44);
+    ctx.fillStyle = `rgba(3,20,29,${fade})`;
+    ctx.fillRect(0,0,W,H);
+
+    drawRays(t);
+    drawCaustics(t);
+    stepAmbientBubbles(t);
+    drawSeaweed(t);
+    stepParticles(t);
+    stepEscapeBubbles(t);
+
+    frameCount++;
+    requestAnimationFrame(render);
+  }
+
+  // ---------- FPS ----------
+  let frameCount = 0, lastFpsT = performance.now(), fps = 0;
+  setInterval(()=>{
+    const now = performance.now();
+    fps = Math.round(frameCount * 1000 / (now-lastFpsT));
+    frameCount = 0; lastFpsT = now;
+    if(streamActive) statusText.textContent = `กำลังทำงาน · ${fps} FPS`;
+  }, 1000);
+
+  // ---------- Camera lifecycle ----------
+  let streamActive = false;
+  let mediaStream = null;
+
+  async function startCamera(){
+    errBox.style.display = 'none';
+    startBtn.disabled = true;
+    startBtn.textContent = 'กำลังเปิดกล้อง...';
+
+    if(!window.isSecureContext){
+      showError('หน้านี้ไม่ได้อยู่ใน secure context (ต้องเป็น https:// หรือ http://localhost) เบราว์เซอร์จึงบล็อกกล้อง กรุณารันผ่าน local server แล้วลองใหม่');
+      resetStartBtn();
+      return;
+    }
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      showError('เบราว์เซอร์นี้ไม่รองรับการเข้าถึงกล้อง (getUserMedia)');
+      resetStartBtn();
+      return;
+    }
+
+    try{
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { width:{ideal:640}, height:{ideal:480}, facingMode:'user' },
+        audio: false
+      });
+    } catch(e){
+      showError('ไม่สามารถเข้าถึงกล้องได้: ' + (e.message || e.name) + ' — ตรวจสอบว่าอนุญาตสิทธิ์กล้องให้เว็บนี้แล้ว');
+      resetStartBtn();
+      return;
+    }
+
+    video.srcObject = mediaStream;
+    await video.play();
+
+    resize();
+    rebuildSprites();
+    streamActive = true;
+    overlay.style.display = 'none';
+    toggleTab.classList.add('show');
+    panel.classList.remove('hidden');
+    statusDot.classList.add('live');
+    statusText.textContent = 'กำลังทำงาน';
+
+    requestAnimationFrame(render);
+    requestAnimationFrame(segLoop);
+  }
+
+  function stopCamera(){
+    streamActive = false;
+    if(mediaStream){ mediaStream.getTracks().forEach(tr=>tr.stop()); mediaStream=null; }
+    statusDot.classList.remove('live');
+    statusText.textContent = 'ปิดกล้องแล้ว';
+    overlay.style.display = 'flex';
+    resetStartBtn();
+    for(const p of pool){ p.active=false; }
+  }
+
+  function resetStartBtn(){
+    startBtn.disabled = false;
+    startBtn.textContent = 'เปิดกล้อง';
+  }
+  function showError(msg){
+    errBox.textContent = msg;
+    errBox.style.display = 'block';
+  }
+
+  // ---------- UI wiring ----------
+  startBtn.addEventListener('click', startCamera);
+  stopBtn.addEventListener('click', stopCamera);
+  toggleTab.addEventListener('click', ()=> panel.classList.toggle('hidden'));
+
+  document.getElementById('density').addEventListener('input', (e)=>{
+    CONFIG.density = e.target.value/100;
+    document.getElementById('densityVal').textContent = e.target.value+'%';
+  });
+  document.getElementById('trail').addEventListener('input', (e)=>{
+    CONFIG.trail = e.target.value/100;
+    document.getElementById('trailVal').textContent = e.target.value+'%';
+  });
+  document.getElementById('psize').addEventListener('input', (e)=>{
+    CONFIG.sizeMult = e.target.value/100;
+    document.getElementById('sizeVal').textContent = e.target.value+'%';
+  });
+  document.getElementById('palette').addEventListener('change', (e)=>{
+    CONFIG.palette = e.target.value;
+    rebuildSprites();
+  });
+  document.getElementById('mirror').addEventListener('change', (e)=>{
+    CONFIG.mirror = e.target.checked;
+  });
+  snapBtn.addEventListener('click', ()=>{
+    const a = document.createElement('a');
+    a.download = 'ocean-mirror-' + Date.now() + '.png';
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+  });
+
+  // ---------- init ----------
+  resize();
+  rebuildSprites();
+  requestAnimationFrame(render); // ocean animates even before camera starts
+})();
+</script>
+</body>
+</html>

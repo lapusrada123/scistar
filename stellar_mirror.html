@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>กระจกดวงดาว · Stellar Mirror</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@400;500;700&family=Inter:wght@400;500&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg-void:#05060f;
+    --bg-nebula-1:#131a3d;
+    --bg-nebula-2:#241947;
+    --accent-glow:#ffe3a3;
+    --accent-cool:#8fb2ff;
+    --panel-bg:rgba(9,11,26,0.72);
+    --panel-border:rgba(143,178,255,0.18);
+    --text-primary:#eef1ff;
+    --text-muted:#8d99c4;
+    --danger:#ff8b8b;
+  }
+  *{box-sizing:border-box;}
+  html,body{
+    margin:0; padding:0; width:100%; height:100%;
+    background:var(--bg-void);
+    overflow:hidden;
+    font-family:'Inter',sans-serif;
+    color:var(--text-primary);
+  }
+  #app{position:fixed; inset:0;}
+  canvas#output{position:absolute; inset:0; width:100%; height:100%; display:block;}
+  video#cam{display:none;}
+
+  .brand{
+    position:absolute; top:20px; left:24px;
+    font-family:'Space Grotesk',sans-serif;
+    font-weight:700; font-size:15px; letter-spacing:0.14em;
+    text-transform:uppercase;
+    color:var(--text-primary);
+    text-shadow:0 0 14px rgba(143,178,255,0.5);
+    pointer-events:none;
+    z-index:5;
+  }
+  .brand span{color:var(--accent-glow);}
+
+  .status-pill{
+    position:absolute; top:20px; right:24px;
+    font-family:'JetBrains Mono',monospace;
+    font-size:11px; color:var(--text-muted);
+    background:var(--panel-bg);
+    border:1px solid var(--panel-border);
+    padding:6px 12px; border-radius:20px;
+    z-index:5; backdrop-filter:blur(6px);
+    display:flex; align-items:center; gap:8px;
+  }
+  .status-dot{width:7px; height:7px; border-radius:50%; background:var(--danger); box-shadow:0 0 8px currentColor;}
+  .status-dot.live{background:#8fffb0; color:#8fffb0;}
+
+  /* Start overlay */
+  #overlay{
+    position:absolute; inset:0; z-index:20;
+    display:flex; flex-direction:column; align-items:center; justify-content:center;
+    text-align:center; padding:32px;
+    background:
+      radial-gradient(ellipse at 50% 30%, var(--bg-nebula-2) 0%, transparent 60%),
+      radial-gradient(ellipse at 50% 80%, var(--bg-nebula-1) 0%, transparent 55%),
+      var(--bg-void);
+  }
+  #overlay h1{
+    font-family:'Space Grotesk',sans-serif;
+    font-weight:700; font-size:clamp(28px,5vw,46px);
+    margin:0 0 12px; letter-spacing:0.01em;
+  }
+  #overlay h1 em{font-style:normal; color:var(--accent-glow); text-shadow:0 0 24px rgba(255,227,163,0.55);}
+  #overlay p{
+    max-width:440px; color:var(--text-muted); font-size:15px; line-height:1.7; margin:0 0 28px;
+  }
+  #startBtn{
+    font-family:'Space Grotesk',sans-serif; font-weight:500; font-size:15px;
+    color:var(--bg-void); background:linear-gradient(135deg,var(--accent-glow),#ffc978);
+    border:none; padding:14px 34px; border-radius:999px; cursor:pointer;
+    box-shadow:0 0 30px rgba(255,227,163,0.35);
+    transition:transform .15s ease, box-shadow .15s ease;
+  }
+  #startBtn:hover{transform:translateY(-2px); box-shadow:0 4px 40px rgba(255,227,163,0.5);}
+  #startBtn:disabled{opacity:0.5; cursor:progress; transform:none;}
+  #overlay .note{
+    margin-top:22px; font-size:12px; color:#5c6690; max-width:420px; line-height:1.6;
+  }
+  #errBox{
+    margin-top:18px; font-size:13px; color:var(--danger);
+    background:rgba(255,139,139,0.08); border:1px solid rgba(255,139,139,0.25);
+    padding:10px 16px; border-radius:10px; max-width:440px; display:none; line-height:1.6;
+  }
+
+  /* Control panel */
+  #panel{
+    position:absolute; left:24px; bottom:24px; z-index:10;
+    background:var(--panel-bg); border:1px solid var(--panel-border);
+    border-radius:16px; padding:16px 18px; width:250px;
+    backdrop-filter:blur(10px);
+    font-size:12px; color:var(--text-muted);
+    transform:translateY(0); transition:transform .25s ease, opacity .25s ease;
+  }
+  #panel.hidden{transform:translateY(140%); opacity:0; pointer-events:none;}
+  #panel h3{
+    margin:0 0 12px; font-family:'Space Grotesk',sans-serif; font-size:12px;
+    letter-spacing:0.1em; text-transform:uppercase; color:var(--text-primary);
+  }
+  .row{margin-bottom:12px;}
+  .row label{display:flex; justify-content:space-between; margin-bottom:6px; color:var(--text-muted);}
+  .row label b{color:var(--text-primary); font-weight:500;}
+  input[type=range]{
+    width:100%; accent-color:var(--accent-glow); cursor:pointer;
+  }
+  select{
+    width:100%; background:rgba(255,255,255,0.05); color:var(--text-primary);
+    border:1px solid var(--panel-border); border-radius:8px; padding:6px 8px; font-size:12px;
+    font-family:'Inter',sans-serif; cursor:pointer;
+  }
+  .toggle-row{display:flex; align-items:center; justify-content:space-between; margin-bottom:12px;}
+  .switch{position:relative; width:36px; height:20px;}
+  .switch input{opacity:0; width:0; height:0;}
+  .slider-toggle{
+    position:absolute; inset:0; background:rgba(255,255,255,0.15); border-radius:20px; cursor:pointer; transition:.2s;
+  }
+  .slider-toggle:before{
+    content:""; position:absolute; width:14px; height:14px; left:3px; top:3px;
+    background:white; border-radius:50%; transition:.2s;
+  }
+  .switch input:checked + .slider-toggle{background:var(--accent-glow);}
+  .switch input:checked + .slider-toggle:before{transform:translateX(16px);}
+  .btn-row{display:flex; gap:8px; margin-top:14px;}
+  .btn-row button{
+    flex:1; background:rgba(255,255,255,0.06); border:1px solid var(--panel-border);
+    color:var(--text-primary); padding:9px; border-radius:9px; font-size:12px; cursor:pointer;
+    font-family:'Inter',sans-serif; transition:background .15s;
+  }
+  .btn-row button:hover{background:rgba(255,255,255,0.12);}
+
+  #toggleTab{
+    position:absolute; left:24px; bottom:24px; z-index:9;
+    background:var(--panel-bg); border:1px solid var(--panel-border); color:var(--text-primary);
+    width:38px; height:38px; border-radius:50%; cursor:pointer; font-size:16px;
+    display:none; align-items:center; justify-content:center; backdrop-filter:blur(6px);
+  }
+  #toggleTab.show{display:flex;}
+
+  @media (max-width:560px){
+    #panel{width:calc(100vw - 48px);}
+  }
+</style>
+</head>
+<body>
+<div id="app">
+  <video id="cam" playsinline autoplay muted></video>
+  <canvas id="output"></canvas>
+
+  <div class="brand">Stellar <span>Mirror</span></div>
+  <div class="status-pill"><div class="status-dot" id="statusDot"></div><span id="statusText">รอเริ่มกล้อง</span></div>
+
+  <div id="overlay">
+    <h1>กระจก<em>ดวงดาว</em></h1>
+    <p>ยืนตรงหน้ากล้อง ระบบจะตรวจจับรูปร่างของคุณด้วย Computer Vision แบบเรียลไทม์ แล้วแปลงร่างเป็นกลุ่มอนุภาคเรืองแสงท่ามกลางหมู่ดาว — ประมวลผลทั้งหมดในเบราว์เซอร์ของคุณ ไม่มีการอัปโหลดวิดีโอไปที่ใด</p>
+    <button id="startBtn">เปิดกล้อง</button>
+    <div id="errBox"></div>
+    <div class="note">ต้องเปิดผ่าน HTTPS หรือ localhost และอนุญาตการเข้าถึงกล้องเมื่อเบราว์เซอร์ถาม หากเปิดไฟล์ตรงๆ (file://) กล้องอาจถูกบล็อกโดยเบราว์เซอร์ — ให้รันผ่าน local server เช่น <code>python3 -m http.server</code> แล้วเปิด http://localhost:8000</div>
+  </div>
+
+  <div id="toggleTab">⚙</div>
+  <div id="panel" class="hidden">
+    <h3>การตั้งค่า</h3>
+    <div class="row">
+      <label>ความหนาแน่นอนุภาค <b id="densityVal">55%</b></label>
+      <input type="range" id="density" min="10" max="100" value="55">
+    </div>
+    <div class="row">
+      <label>ความยาวแสงเบลอ (trail) <b id="trailVal">70%</b></label>
+      <input type="range" id="trail" min="0" max="95" value="70">
+    </div>
+    <div class="row">
+      <label>ขนาดอนุภาค <b id="sizeVal">100%</b></label>
+      <input type="range" id="psize" min="40" max="200" value="100">
+    </div>
+    <div class="row">
+      <label>โทนสี</label>
+      <select id="palette">
+        <option value="gold">ทอง-ขาว (คลาสสิก)</option>
+        <option value="blue">น้ำเงินน้ำแข็ง</option>
+        <option value="aurora">แสงเหนือ</option>
+        <option value="mono">ขาวล้วน</option>
+      </select>
+    </div>
+    <div class="toggle-row">
+      <span>กลับด้านซ้าย-ขวา (mirror)</span>
+      <label class="switch"><input type="checkbox" id="mirror" checked><span class="slider-toggle"></span></label>
+    </div>
+    <div class="btn-row">
+      <button id="snapBtn">📸 บันทึกภาพ</button>
+      <button id="stopBtn">⏸ ปิดกล้อง</button>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1/selfie_segmentation.js" crossorigin="anonymous"></script>
+<script>
+(function(){
+  "use strict";
+
+  // ---------- DOM ----------
+  const video = document.getElementById('cam');
+  const canvas = document.getElementById('output');
+  const ctx = canvas.getContext('2d', { alpha:false });
+  const overlay = document.getElementById('overlay');
+  const startBtn = document.getElementById('startBtn');
+  const errBox = document.getElementById('errBox');
+  const statusDot = document.getElementById('statusDot');
+  const statusText = document.getElementById('statusText');
+  const panel = document.getElementById('panel');
+  const toggleTab = document.getElementById('toggleTab');
+  const stopBtn = document.getElementById('stopBtn');
+  const snapBtn = document.getElementById('snapBtn');
+
+  // ---------- Config ----------
+  const CONFIG = {
+    maxParticles: 2200,
+    density: 0.55,
+    trail: 0.70,
+    sizeMult: 1.0,
+    mirror: true,
+    palette: 'gold',
+    maskW: 96,   // low-res sampling grid for segmentation mask
+    maskH: 170,
+  };
+
+  const PALETTES = {
+    gold:   [ [255,227,163], [255,196,120], [255,244,214] ],
+    blue:   [ [143,178,255], [190,225,255], [110,150,255] ],
+    aurora: [ [140,255,200], [143,178,255], [255,227,163] ],
+    mono:   [ [255,255,255], [225,230,245], [200,210,235] ],
+  };
+
+  // ---------- Canvas sizing ----------
+  let W = 0, H = 0, DPR = Math.min(window.devicePixelRatio || 1, 2);
+  function resize(){
+    W = canvas.clientWidth = window.innerWidth;
+    H = canvas.clientHeight = window.innerHeight;
+    canvas.width = Math.floor(W * DPR);
+    canvas.height = Math.floor(H * DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    buildStars();
+  }
+  window.addEventListener('resize', resize);
+
+  // ---------- Glow sprites (pre-rendered for perf) ----------
+  function makeSprite(rgb){
+    const s = 64;
+    const c = document.createElement('canvas');
+    c.width = c.height = s;
+    const g = c.getContext('2d');
+    const grad = g.createRadialGradient(s/2,s/2,0, s/2,s/2,s/2);
+    grad.addColorStop(0, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},1)`);
+    grad.addColorStop(0.35, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0.55)`);
+    grad.addColorStop(1, `rgba(${rgb[0]},${rgb[1]},${rgb[2]},0)`);
+    g.fillStyle = grad;
+    g.fillRect(0,0,s,s);
+    return c;
+  }
+  let sprites = [];
+  function rebuildSprites(){
+    sprites = PALETTES[CONFIG.palette].map(makeSprite);
+  }
+  const starSprite = makeSprite([210,220,255]);
+
+  // ---------- Starfield ----------
+  let stars = [];
+  function buildStars(){
+    const count = Math.floor((W*H)/6000);
+    stars = new Array(count).fill(0).map(()=>({
+      x: Math.random()*W,
+      y: Math.random()*H,
+      r: Math.random()*1.4 + 0.3,
+      phase: Math.random()*Math.PI*2,
+      speed: 0.6 + Math.random()*1.4,
+    }));
+  }
+
+  function drawStars(t){
+    ctx.globalCompositeOperation = 'lighter';
+    for(const s of stars){
+      const tw = 0.45 + 0.55*Math.sin(t*0.001*s.speed + s.phase);
+      ctx.globalAlpha = Math.max(0, tw);
+      const r = s.r*2.2;
+      ctx.drawImage(starSprite, s.x-r, s.y-r, r*2, r*2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- Particles ----------
+  class Particle{
+    constructor(){ this.active=false; this.alpha=0; this.x=0; this.y=0; this.tx=0; this.ty=0; this.size=1; this.spriteIdx=0; this.jitterPhase=Math.random()*Math.PI*2; }
+  }
+  const pool = new Array(CONFIG.maxParticles).fill(0).map(()=>new Particle());
+
+  let maskPoints = [];       // latest sampled points from segmentation, in canvas coords
+  let maskCanvas = document.createElement('canvas');
+  maskCanvas.width = CONFIG.maskW; maskCanvas.height = CONFIG.maskH;
+  let maskCtx = maskCanvas.getContext('2d', { willReadFrequently:true });
+
+  function updateParticleTargets(){
+    const n = Math.min(pool.length, Math.floor(maskPoints.length));
+    // shuffle-sample if we have more candidate points than slots
+    let src = maskPoints;
+    if(src.length > pool.length){
+      // deterministic-ish stride sampling to keep it stable frame to frame
+      const stride = src.length / pool.length;
+      const sampled = new Array(pool.length);
+      for(let i=0;i<pool.length;i++) sampled[i] = src[Math.floor(i*stride)];
+      src = sampled;
+    }
+    for(let i=0;i<pool.length;i++){
+      const p = pool[i];
+      if(i < src.length){
+        const pt = src[i];
+        p.tx = pt.x; p.ty = pt.y;
+        if(!p.active){
+          // spawn: appear near target already, fade in
+          p.x = pt.x + (Math.random()-0.5)*40;
+          p.y = pt.y + (Math.random()-0.5)*40;
+          p.spriteIdx = Math.floor(Math.random()*sprites.length);
+          p.size = (Math.random()*1.6 + 0.9) * CONFIG.sizeMult;
+        }
+        p.active = true;
+      } else {
+        p.active = false;
+      }
+    }
+  }
+
+  function stepParticles(t){
+    ctx.globalCompositeOperation = 'lighter';
+    for(const p of pool){
+      if(p.active){
+        p.alpha += (1 - p.alpha) * 0.18;
+        const jitter = 3.2;
+        const jx = Math.sin(t*0.004 + p.jitterPhase) * jitter;
+        const jy = Math.cos(t*0.005 + p.jitterPhase*1.3) * jitter;
+        p.x += (p.tx + jx - p.x) * 0.22;
+        p.y += (p.ty + jy - p.y) * 0.22;
+      } else {
+        p.alpha += (0 - p.alpha) * 0.15;
+      }
+      if(p.alpha < 0.01) continue;
+      const flicker = 0.7 + 0.3*Math.sin(t*0.01 + p.jitterPhase*2);
+      ctx.globalAlpha = Math.min(1, p.alpha) * flicker;
+      const r = 6 * p.size;
+      ctx.drawImage(sprites[p.spriteIdx], p.x-r, p.y-r, r*2, r*2);
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  // ---------- Segmentation ----------
+  let segReady = false;
+  let lastVideoW = 0, lastVideoH = 0;
+
+  const selfieSegmentation = new SelfieSegmentation({
+    locateFile: (file) => `https://cdn.jsdelivr.net/npm/@mediapipe/selfie_segmentation@0.1/${file}`
+  });
+  selfieSegmentation.setOptions({ modelSelection: 1, selfieMode: false });
+  selfieSegmentation.onResults(onSegResults);
+
+  function onSegResults(results){
+    segReady = true;
+    lastVideoW = results.image.width;
+    lastVideoH = results.image.height;
+
+    maskCtx.save();
+    maskCtx.clearRect(0,0,CONFIG.maskW, CONFIG.maskH);
+    maskCtx.drawImage(results.segmentationMask, 0, 0, CONFIG.maskW, CONFIG.maskH);
+    maskCtx.restore();
+
+    let data;
+    try{
+      data = maskCtx.getImageData(0,0,CONFIG.maskW, CONFIG.maskH).data;
+    } catch(e){ return; }
+
+    // cover-fit mapping from video space -> canvas space
+    const scale = Math.max(W / lastVideoW, H / lastVideoH);
+    const drawW = lastVideoW * scale, drawH = lastVideoH * scale;
+    const offX = (W - drawW) / 2, offY = (H - drawH) / 2;
+
+    const threshold = 90; // 0-255
+    const targetCount = Math.floor(CONFIG.maxParticles * CONFIG.density);
+    const candidates = [];
+    for(let my=0; my<CONFIG.maskH; my++){
+      for(let mx=0; mx<CONFIG.maskW; mx++){
+        const idx = (my*CONFIG.maskW + mx)*4;
+        if(data[idx] > threshold){
+          const vx = (mx/CONFIG.maskW) * lastVideoW;
+          const vy = (my/CONFIG.maskH) * lastVideoH;
+          let cx = vx*scale + offX;
+          let cy = vy*scale + offY;
+          if(CONFIG.mirror) cx = W - cx;
+          candidates.push({x:cx, y:cy});
+        }
+      }
+    }
+    // subsample candidates to target count
+    if(candidates.length > targetCount && targetCount > 0){
+      const stride = candidates.length / targetCount;
+      const out = new Array(targetCount);
+      for(let i=0;i<targetCount;i++) out[i] = candidates[Math.floor(i*stride)];
+      maskPoints = out;
+    } else {
+      maskPoints = candidates;
+    }
+    updateParticleTargets();
+  }
+
+  let sending = false;
+  async function segLoop(){
+    if(streamActive && video.readyState >= 2 && !sending){
+      sending = true;
+      try{ await selfieSegmentation.send({image: video}); }catch(e){ /* ignore transient */ }
+      sending = false;
+    }
+    if(streamActive) requestAnimationFrame(segLoop);
+  }
+
+  // ---------- Main render loop ----------
+  function render(t){
+    ctx.globalCompositeOperation = 'source-over';
+    const fade = 1 - (0.55 + CONFIG.trail*0.44); // higher trail => lower fade alpha => longer streaks
+    ctx.fillStyle = `rgba(5,6,15,${fade})`;
+    ctx.fillRect(0,0,W,H);
+
+    drawStars(t);
+    stepParticles(t);
+
+    frameCount++;
+    requestAnimationFrame(render);
+  }
+
+  // ---------- FPS ----------
+  let frameCount = 0, lastFpsT = performance.now(), fps = 0;
+  setInterval(()=>{
+    const now = performance.now();
+    fps = Math.round(frameCount * 1000 / (now-lastFpsT));
+    frameCount = 0; lastFpsT = now;
+    if(streamActive) statusText.textContent = `กำลังทำงาน · ${fps} FPS`;
+  }, 1000);
+
+  // ---------- Camera lifecycle ----------
+  let streamActive = false;
+  let mediaStream = null;
+
+  async function startCamera(){
+    errBox.style.display = 'none';
+    startBtn.disabled = true;
+    startBtn.textContent = 'กำลังเปิดกล้อง...';
+
+    if(!window.isSecureContext){
+      showError('หน้านี้ไม่ได้อยู่ใน secure context (ต้องเป็น https:// หรือ http://localhost) เบราว์เซอร์จึงบล็อกกล้อง กรุณารันผ่าน local server แล้วลองใหม่');
+      resetStartBtn();
+      return;
+    }
+    if(!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia){
+      showError('เบราว์เซอร์นี้ไม่รองรับการเข้าถึงกล้อง (getUserMedia)');
+      resetStartBtn();
+      return;
+    }
+
+    try{
+      mediaStream = await navigator.mediaDevices.getUserMedia({
+        video: { width:{ideal:640}, height:{ideal:480}, facingMode:'user' },
+        audio: false
+      });
+    } catch(e){
+      showError('ไม่สามารถเข้าถึงกล้องได้: ' + (e.message || e.name) + ' — ตรวจสอบว่าอนุญาตสิทธิ์กล้องให้เว็บนี้แล้ว');
+      resetStartBtn();
+      return;
+    }
+
+    video.srcObject = mediaStream;
+    await video.play();
+
+    resize();
+    rebuildSprites();
+    streamActive = true;
+    overlay.style.display = 'none';
+    toggleTab.classList.add('show');
+    panel.classList.remove('hidden');
+    statusDot.classList.add('live');
+    statusText.textContent = 'กำลังทำงาน';
+
+    requestAnimationFrame(render);
+    requestAnimationFrame(segLoop);
+  }
+
+  function stopCamera(){
+    streamActive = false;
+    if(mediaStream){ mediaStream.getTracks().forEach(tr=>tr.stop()); mediaStream=null; }
+    statusDot.classList.remove('live');
+    statusText.textContent = 'ปิดกล้องแล้ว';
+    overlay.style.display = 'flex';
+    resetStartBtn();
+    for(const p of pool){ p.active=false; }
+  }
+
+  function resetStartBtn(){
+    startBtn.disabled = false;
+    startBtn.textContent = 'เปิดกล้อง';
+  }
+  function showError(msg){
+    errBox.textContent = msg;
+    errBox.style.display = 'block';
+  }
+
+  // ---------- UI wiring ----------
+  startBtn.addEventListener('click', startCamera);
+  stopBtn.addEventListener('click', stopCamera);
+  toggleTab.addEventListener('click', ()=> panel.classList.toggle('hidden'));
+
+  document.getElementById('density').addEventListener('input', (e)=>{
+    CONFIG.density = e.target.value/100;
+    document.getElementById('densityVal').textContent = e.target.value+'%';
+  });
+  document.getElementById('trail').addEventListener('input', (e)=>{
+    CONFIG.trail = e.target.value/100;
+    document.getElementById('trailVal').textContent = e.target.value+'%';
+  });
+  document.getElementById('psize').addEventListener('input', (e)=>{
+    CONFIG.sizeMult = e.target.value/100;
+    document.getElementById('sizeVal').textContent = e.target.value+'%';
+  });
+  document.getElementById('palette').addEventListener('change', (e)=>{
+    CONFIG.palette = e.target.value;
+    rebuildSprites();
+  });
+  document.getElementById('mirror').addEventListener('change', (e)=>{
+    CONFIG.mirror = e.target.checked;
+  });
+  snapBtn.addEventListener('click', ()=>{
+    const a = document.createElement('a');
+    a.download = 'stellar-mirror-' + Date.now() + '.png';
+    a.href = canvas.toDataURL('image/png');
+    a.click();
+  });
+
+  // ---------- init ----------
+  resize();
+  rebuildSprites();
+  requestAnimationFrame(render); // stars animate even before camera starts
+})();
+</script>
+</body>
+</html>
